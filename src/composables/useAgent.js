@@ -1,4 +1,4 @@
-import { agentState, availableTools } from '../stores/agentStore'
+import { agentState, availableTools, getScenarioByQuery } from '../stores/agentStore'
 
 // 工具名称到前端配置的映射
 const toolMeta = {
@@ -50,6 +50,7 @@ export function useAgent() {
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
+      let fallbackError = null
 
       while (true) {
         const { done, value } = await reader.read()
@@ -66,25 +67,107 @@ export function useAgent() {
           } else if (line.startsWith('data: ')) {
             try {
               const data = JSON.parse(line.slice(6))
-              handleSSEEvent(currentEvent, data)
+              const eventResult = handleSSEEvent(currentEvent, data)
+              if (eventResult?.fallbackError) {
+                fallbackError = eventResult.fallbackError
+              }
             } catch (e) {
               // 忽略解析错误
             }
             currentEvent = ''
           }
         }
+
+        if (fallbackError) break
+      }
+
+      if (fallbackError) {
+        await runMockAgent(query, fallbackError)
+        return
+      }
+
+      if (!agentState.finalResult) {
+        await runMockAgent(query, new Error('后端未返回最终结果'))
+        return
       }
 
       agentState.isProcessing = false
     } catch (error) {
       console.error('Agent 调用失败:', error)
+      await runMockAgent(query, error)
+    }
+  }
+
+  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+
+  const getMockToolMeta = (toolId) => {
+    const tool = availableTools.find(item => item.id === toolId)
+    return tool || { id: toolId, name: toolId, icon: 'Package', color: 'bg-gray-500' }
+  }
+
+  const runMockAgent = async (query, error) => {
+    const scenario = getScenarioByQuery(query)
+    agentState.isProcessing = true
+    agentState.currentAgent = 'planner'
+    agentState.currentStep = 'Demo 模式'
+
+    agentState.thinkingHistory.push({
+      agent: 'planner',
+      text: `已切换到 Demo 模式：${error.message}。OneOS 将用预置工具链完成演示。`,
+      timestamp: new Date().toLocaleTimeString(),
+    })
+
+    for (const text of scenario.thinking) {
+      agentState.currentAgent = 'planner'
+      agentState.currentStep = '拆解任务'
+      await sleep(420)
       agentState.thinkingHistory.push({
-        agent: 'reviewer',
-        text: `错误: ${error.message}。请确保后端服务已启动。`,
+        agent: 'planner',
+        text,
         timestamp: new Date().toLocaleTimeString(),
       })
-      agentState.isProcessing = false
     }
+
+    for (const toolId of scenario.tools) {
+      const meta = getMockToolMeta(toolId)
+      agentState.currentAgent = 'executor'
+      agentState.currentStep = `调用${meta.name}`
+
+      const toolCall = {
+        id: `${toolId}_${Date.now()}`,
+        toolId,
+        name: meta.name,
+        icon: meta.icon,
+        color: meta.color,
+        status: 'running',
+        startTime: new Date().toLocaleTimeString(),
+        args: { mode: 'demo', query },
+      }
+
+      agentState.toolCalls.push(toolCall)
+      agentState.thinkingHistory.push({
+        agent: 'executor',
+        text: `调用工具：${meta.name}`,
+        timestamp: new Date().toLocaleTimeString(),
+      })
+
+      await sleep(520 + Math.random() * 460)
+      toolCall.status = 'completed'
+      toolCall.endTime = new Date().toLocaleTimeString()
+      toolCall.result = { status: 'completed', source: 'OneOS Demo Runtime' }
+    }
+
+    agentState.currentAgent = 'reviewer'
+    agentState.currentStep = '审核结果'
+    await sleep(500)
+    agentState.thinkingHistory.push({
+      agent: 'reviewer',
+      text: '已审核任务链路、工具结果和最终交付物，生成可展示成果。',
+      timestamp: new Date().toLocaleTimeString(),
+    })
+
+    agentState.finalResult = scenario.result
+    agentState.isProcessing = false
   }
 
   // 处理 SSE 事件
@@ -176,8 +259,10 @@ export function useAgent() {
           timestamp: new Date().toLocaleTimeString(),
         })
         agentState.isProcessing = false
-        break
+        return { fallbackError: new Error(data.error || 'Agent 执行失败') }
     }
+
+    return null
   }
 
   const activateDigitalTwin = (profile) => {

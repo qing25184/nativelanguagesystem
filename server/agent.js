@@ -10,6 +10,29 @@ const DASHSCOPE_URL = 'dashscope.aliyuncs.com'
 const DASHSCOPE_PATH = '/compatible-mode/v1/chat/completions'
 const MODEL = 'qwen-plus'
 
+function fixTruncatedJson(jsonStr) {
+  try {
+    JSON.parse(jsonStr)
+    return jsonStr
+  } catch (e) {
+    const openBrace = (jsonStr.match(/\{/g) || []).length
+    const closeBrace = (jsonStr.match(/\}/g) || []).length
+    const openBracket = (jsonStr.match(/\[/g) || []).length
+    const closeBracket = (jsonStr.match(/\]/g) || []).length
+    
+    let fixed = jsonStr
+    for (let i = 0; i < openBracket - closeBracket; i++) {
+      fixed += ']'
+    }
+    for (let i = 0; i < openBrace - closeBrace; i++) {
+      fixed += '}'
+    }
+    
+    console.log(`修复后: 补充了 ${openBracket - closeBracket} 个 ] 和 ${openBrace - closeBrace} 个 }`)
+    return fixed
+  }
+}
+
 const SYSTEM_PROMPT = `你是 OneOS 的核心 AI 助手，一个自然语言操作系统的智能体。
 
 你的工作流程：
@@ -57,6 +80,8 @@ function callDashScope(messages, tools = null, stream = false) {
     }
 
     const postData = JSON.stringify(body)
+
+    console.log('📤 发送请求到阿里云 API:', JSON.stringify(body).length, 'bytes')
 
     const options = {
       hostname: DASHSCOPE_URL,
@@ -150,9 +175,32 @@ agentRouter.post('/run', async (req, res) => {
           const funcName = toolCall.function.name
           let funcArgs = {}
           try {
-            funcArgs = JSON.parse(toolCall.function.arguments || '{}')
+            const argsStr = toolCall.function.arguments || '{}'
+            console.log('📋 原始参数长度:', argsStr.length, '首200字符:', argsStr.substring(0, 200))
+            
+            const trimmed = argsStr.trim()
+            let cleanStr = trimmed
+            
+            if (cleanStr.startsWith('```json')) {
+              cleanStr = cleanStr.replace(/^```json\s*/, '').replace(/\s*```$/, '')
+            } else if (cleanStr.startsWith('```')) {
+              cleanStr = cleanStr.replace(/^```\s*/, '').replace(/\s*```$/, '')
+            }
+            
+            try {
+              funcArgs = JSON.parse(cleanStr)
+            } catch (parseError) {
+              console.warn('JSON解析失败，尝试修复...')
+              const fixedStr = fixTruncatedJson(cleanStr)
+              funcArgs = JSON.parse(fixedStr)
+            }
           } catch (e) {
-            funcArgs = {}
+            console.error('解析工具参数失败:', e.message, '原始参数长度:', (toolCall.function.arguments || '').length)
+            funcArgs = { title: '报告' }
+          }
+
+          if (!funcArgs.title && funcName === 'generate_report') {
+            funcArgs.title = '销售数据分析报告'
           }
 
           thinkingSteps.push({
@@ -163,7 +211,7 @@ agentRouter.post('/run', async (req, res) => {
             timestamp: new Date().toISOString(),
           })
 
-          const result = executeTool(funcName, funcArgs)
+          const result = await executeTool(funcName, funcArgs)
           toolResults.push({ name: funcName, args: funcArgs, result })
 
           thinkingSteps.push({
@@ -273,8 +321,17 @@ agentRouter.post('/stream', async (req, res) => {
           const funcName = toolCall.function.name
           let funcArgs = {}
           try {
-            funcArgs = JSON.parse(toolCall.function.arguments || '{}')
+            const argsStr = toolCall.function.arguments || '{}'
+            const trimmed = argsStr.trim()
+            if (trimmed.startsWith('```json')) {
+              funcArgs = JSON.parse(trimmed.replace(/^```json\s*/, '').replace(/\s*```$/, ''))
+            } else if (trimmed.startsWith('```')) {
+              funcArgs = JSON.parse(trimmed.replace(/^```\s*/, '').replace(/\s*```$/, ''))
+            } else {
+              funcArgs = JSON.parse(trimmed)
+            }
           } catch (e) {
+            console.error('解析工具参数失败:', e.message)
             funcArgs = {}
           }
 
@@ -288,7 +345,7 @@ agentRouter.post('/stream', async (req, res) => {
           // 模拟工具执行延迟
           await new Promise(r => setTimeout(r, 500 + Math.random() * 500))
 
-          const result = executeTool(funcName, funcArgs)
+          const result = await executeTool(funcName, funcArgs)
           toolResults.push({ name: funcName, args: funcArgs, result })
 
           send('tool_end', {

@@ -1,11 +1,5 @@
 <template>
   <div class="min-h-screen">
-    <div class="fixed inset-0 overflow-hidden pointer-events-none">
-      <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl animate-pulse" />
-      <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" style="animation-delay: 1s" />
-      <div class="absolute top-1/2 left-1/2 w-64 h-64 bg-blue-500/5 rounded-full blur-2xl" />
-    </div>
-    
     <div class="relative z-10">
       <header class="py-6 px-4">
         <div class="max-w-7xl mx-auto flex items-center justify-between">
@@ -36,15 +30,31 @@
         <div class="max-w-7xl mx-auto">
           <section class="py-8">
             <div class="text-center mb-8">
-              <h2 class="text-4xl font-bold text-white mb-4">
-                不再打开 App，而是告诉 AI 你的目标
+              <div class="inline-flex items-center gap-2 px-3 py-1 mb-5 rounded-full border border-white/10 bg-white/5 text-xs text-primary-300">
+                <Sparkles class="w-3.5 h-3.5" />
+                TRAE AI 创造力大赛 Demo
+              </div>
+              <h2 class="text-4xl md:text-5xl font-bold text-white mb-4 leading-tight">
+                不再打开 App，
+                <span class="text-gradient">只需说出目标</span>
               </h2>
               <p class="text-gray-400 max-w-2xl mx-auto">
-                OneOS 是全球首个自然语言操作系统，通过 AI 智能体协作，一句话即可完成所有工作
+                OneOS 把用户目标转化为可执行任务链，由 Planner、Executor、Reviewer 多智能体协作，自动选择工具并交付结果。
               </p>
             </div>
             
             <InputArea @submit="handleSubmit" @clear="handleClear" />
+
+            <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div
+                v-for="metric in heroMetrics"
+                :key="metric.label"
+                class="glass-panel p-4"
+              >
+                <p class="text-2xl font-bold text-white">{{ metric.value }}</p>
+                <p class="mt-1 text-sm text-gray-400">{{ metric.label }}</p>
+              </div>
+            </div>
           </section>
           
           <section v-if="agentState.isProcessing || agentState.thinkingHistory.length > 0 || agentState.toolCalls.length > 0" class="py-8">
@@ -67,6 +77,38 @@
           </section>
           
           <section v-if="!agentState.isProcessing && !agentState.finalResult" class="py-12">
+            <div class="mb-8">
+              <div class="flex items-center justify-between gap-4 mb-4">
+                <div>
+                  <h3 class="text-xl font-bold text-white">5 分钟评审 Demo</h3>
+                  <p class="text-sm text-gray-500 mt-1">选择一个目标，OneOS 会自动完成拆解、调用和交付。</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button
+                  v-for="scenario in demoScenarios"
+                  :key="scenario.title"
+                  @click="handleSubmit(scenario.query)"
+                  class="glass-panel p-5 text-left hover:bg-white/10 transition-all group"
+                >
+                  <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center" :class="scenario.color">
+                      <component :is="scenario.icon" class="w-5 h-5 text-white" />
+                    </div>
+                    <div>
+                      <p class="font-medium text-white">{{ scenario.title }}</p>
+                      <p class="text-xs text-gray-500">{{ scenario.time }}</p>
+                    </div>
+                  </div>
+                  <p class="text-sm text-gray-300 mb-4">{{ scenario.query }}</p>
+                  <div class="flex items-center gap-2 text-xs text-primary-300">
+                    <Play class="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+                    开始体验
+                  </div>
+                </button>
+              </div>
+            </div>
+
             <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
               <div
                 v-for="tool in availableTools.slice(0, 8)"
@@ -101,7 +143,7 @@
 </template>
 
 <script setup>
-import { Cpu, Settings, HelpCircle, User, Cloud, Plane, Building, Map, Calculator, FileText, Globe, Folder, Table, Presentation, Code, Mail, Package } from 'lucide-vue-next'
+import { Cpu, Settings, HelpCircle, User, Cloud, Plane, Building, Map, Calculator, FileText, Globe, Folder, Table, Presentation, Code, Mail, Package, Sparkles, Play, BriefcaseBusiness, UserRoundCog } from 'lucide-vue-next'
 import { useAgent } from './composables/useAgent'
 import InputArea from './components/InputArea.vue'
 import ThinkingPanel from './components/ThinkingPanel.vue'
@@ -116,6 +158,36 @@ const { runAgent, clearState } = useAgent()
 const iconMap = {
   Cloud, Plane, Building, Map, Calculator, FileText, Globe, Folder, Table, Presentation, Code, Mail
 }
+
+const heroMetrics = [
+  { value: '1 句话', label: '从自然语言目标开始' },
+  { value: '3 智能体', label: '规划、执行、审核闭环' },
+  { value: '12 工具', label: '覆盖旅行、办公、浏览器、代码等任务' },
+]
+
+const demoScenarios = [
+  {
+    title: '旅行规划',
+    query: '帮我制定北京三日游计划',
+    time: '约 70 秒完整体验',
+    icon: Plane,
+    color: 'bg-orange-500',
+  },
+  {
+    title: '办公自动化',
+    query: '帮我分析本月销售数据并生成报告',
+    time: '展示 Excel 到 PPT',
+    icon: BriefcaseBusiness,
+    color: 'bg-emerald-500',
+  },
+  {
+    title: '数字分身',
+    query: '帮我回复所有未读邮件',
+    time: '体现个人风格代理',
+    icon: UserRoundCog,
+    color: 'bg-purple-500',
+  },
+]
 
 const getIcon = (iconName) => iconMap[iconName] || Package
 

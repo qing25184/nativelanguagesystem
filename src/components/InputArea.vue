@@ -9,6 +9,10 @@
           <h2 class="text-lg font-bold text-white">OneOS</h2>
           <p class="text-xs text-gray-400">全球首个自然语言操作系统</p>
         </div>
+        <div class="ml-auto hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-xs text-green-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-green-400" />
+          可离线演示
+        </div>
       </div>
       
       <div class="relative">
@@ -47,7 +51,7 @@
         </div>
         
         <div v-if="!isProcessing && !query" class="mt-4 flex flex-wrap gap-2">
-          <span class="text-xs text-gray-500">试试这些：</span>
+          <span class="text-xs text-gray-500">评审路线：</span>
           <button
             v-for="example in examples"
             :key="example"
@@ -89,11 +93,11 @@ const isProcessing = computed(() => agentState.isProcessing)
 
 const examples = [
   '帮我制定北京三日游计划',
+  '帮我分析本月销售数据并生成报告',
+  '帮我回复所有未读邮件',
   '帮我整理桌面文件',
   '帮我订一张明天去上海的高铁票',
-  '帮我分析本月销售数据并生成报告',
   '给这个Vue项目增加登录功能',
-  '帮我回复所有未读邮件',
 ]
 
 const suggestions = computed(() => {
